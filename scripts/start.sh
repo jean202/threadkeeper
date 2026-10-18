@@ -56,6 +56,34 @@ if ! (echo >/dev/tcp/127.0.0.1/5432) 2>/dev/null; then
   exit 1
 fi
 
-log "starting threadkeeper-api..."
+# The app finds scripts/ and the bridge from its working directory's parent, so
+# it runs from threadkeeper-api/ as bootRun did.
 cd threadkeeper-api
-exec ./gradlew --no-daemon bootRun
+
+# Run the built jar rather than `gradlew bootRun`, which kept the wrapper JVM
+# and Gradle's build JVM alive next to the app -- about 500MB for nothing.
+# Gradle only runs when the jar is missing or older than the sources.
+JAR=build/libs/threadkeeper-api.jar
+if [ ! -f "$JAR" ] || [ -n "$(find src/main build.gradle.kts settings.gradle.kts -newer "$JAR" -print -quit)" ]; then
+  log "building $JAR..."
+  if ./gradlew --no-daemon bootJar; then
+    # Gradle leaves an up-to-date jar untouched; without this a touched but
+    # unchanged source would send every start back through Gradle.
+    touch "$JAR"
+  elif [ -f "$JAR" ]; then
+    log "build failed, starting the previous jar"
+  else
+    log "build failed and there is no jar to start, aborting"
+    exit 1
+  fi
+fi
+
+# java -jar ignores the JDK 17 toolchain in build.gradle.kts, and /usr/bin/java
+# takes the newest JDK installed. Prefer SDKMAN's 17, the one the toolchain
+# resolved to, then any 17 macOS knows about.
+JAVA_17=$(find "$HOME/.sdkman/candidates/java" -maxdepth 1 -name '17.*' 2>/dev/null | sort -V | tail -1 || true)
+JAVA_17=${JAVA_17:-$(/usr/libexec/java_home -v 17)}
+
+log "starting threadkeeper-api on $JAVA_17..."
+# The same flags bootRun passed. exec so launchd's KeepAlive watches the JVM.
+exec "$JAVA_17/bin/java" -XX:TieredStopAtLevel=1 -Dfile.encoding=UTF-8 -jar "$JAR"
