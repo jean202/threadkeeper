@@ -97,6 +97,9 @@ jobs:
       - name: Test log rotation
         run: ./scripts/rotate-logs.test.sh
 
+      - name: Test stop
+        run: ./scripts/stop.test.sh
+
   bridge:
     name: Bridge
     runs-on: ubuntu-latest

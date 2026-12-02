@@ -58,6 +58,40 @@ on.
 `scripts/rotate-logs.test.sh` covers this, and CI runs it along with
 shellcheck.
 
+## 1-3. Turning It Off
+
+Nothing outside ThreadKeeper needs the database: Codex and Claude keep writing
+their session files, and the next import picks up whatever happened while it
+was off. Notifications are the exception -- the scheduler only evaluates and
+dispatches while the API and database are up, so nothing is sent in between.
+
+The web's **끄기** button (right end of the nav bar) stops the web, postgres,
+then the API. It calls `POST /api/v1/system/shutdown`, which answers `202` and
+a second later runs `scripts/stop.sh`. From a terminal, run the script itself:
+
+```bash
+./scripts/stop.sh
+```
+
+The API goes last because the button runs the script from inside the API, and
+unloading the API kills its children. The endpoint only accepts
+`application/json`: that forces a browser to preflight a cross-origin call, so
+the CORS origin list keeps other sites from posting to it. An API started by
+hand with `./gradlew bootRun` is not a LaunchAgent and keeps running.
+
+Everything comes back at the next login. To start it without logging out, load
+the agents again -- the API's `start.sh` starts postgres first:
+
+```bash
+launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/com.threadkeeper.api.plist
+```
+
+```bash
+launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/com.threadkeeper.web.plist
+```
+
+`scripts/stop.test.sh` checks the order with fake `launchctl` and `docker`.
+
 ## 2. Start API
 
 From `threadkeeper-api`:

@@ -271,6 +271,14 @@ export class ThreadKeeperClient {
     return response.data;
   }
 
+  /**
+   * Stops the web, the database and the API. The empty body is deliberate:
+   * without one axios drops the JSON content type the API insists on.
+   */
+  async shutdown(): Promise<void> {
+    await this.client.post('/system/shutdown', {});
+  }
+
   async getPortfolioReadiness(): Promise<Map<string, PortfolioReadiness>> {
     try {
       const response = await this.client.get<PortfolioReadiness[]>('/portfolio-readiness');
