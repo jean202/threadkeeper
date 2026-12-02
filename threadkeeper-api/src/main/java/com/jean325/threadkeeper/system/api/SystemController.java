@@ -21,7 +21,9 @@ public class SystemController {
     /**
      * Stops the web, the database and this API. JSON only, though there is no
      * body to read: that is what makes a browser preflight a cross-origin call,
-     * so CORS stands between another site and this endpoint.
+     * so CORS stands between another site and this endpoint. A site that
+     * rebinds its own name to 127.0.0.1 skips CORS; LoopbackHostFilter refuses
+     * that one by its Host header.
      */
     @PostMapping(path = "/shutdown", consumes = MediaType.APPLICATION_JSON_VALUE)
     @ResponseStatus(HttpStatus.ACCEPTED)

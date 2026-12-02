@@ -23,6 +23,13 @@ component listens on loopback only and is unreachable from the network:
 Both `http://localhost:3000` and `http://127.0.0.1:3000` are accepted as
 browser origins; `threadkeeper.web.allowed-origins` overrides that list.
 
+Loopback binding does not stop DNS rebinding, where a page the user opened
+points its own name at 127.0.0.1 and calls the API as same-origin. The API
+therefore answers `403 HOST_NOT_ALLOWED` unless the `Host` header is
+`localhost`, `127.0.0.1` or `[::1]` (any port);
+`threadkeeper.web.allowed-hosts` overrides that list. Call the API by one of
+those names, from scripts and other tools too.
+
 Only widen `THREADKEEPER_BIND_ADDRESS` if you have put an authenticating proxy
 in front — the API grants full read and write access, including the manual
 evaluation and dispatch endpoints, to anyone who can reach it.
