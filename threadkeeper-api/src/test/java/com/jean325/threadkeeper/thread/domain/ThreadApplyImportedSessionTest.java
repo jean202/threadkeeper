@@ -36,4 +36,11 @@ class ThreadApplyImportedSessionTest {
         assertThat(thread.getCurrentNextAction()).isEqualTo("todayGoal");
         assertThat(thread.getLastActivityAt()).isEqualTo(before);
     }
+    @Test
+    void reimportPreservesAnExplicitNextAction() {
+        Thread thread = new Thread("k", "t", ThreadPriority.MEDIUM, "intent", "goal", "done");
+        thread.updateNextAction("Manually pinned task");
+        thread.applyImportedSession(null, "Agent suggestion", Instant.now());
+        assertThat(thread.getCurrentNextAction()).isEqualTo("Manually pinned task");
+    }
 }

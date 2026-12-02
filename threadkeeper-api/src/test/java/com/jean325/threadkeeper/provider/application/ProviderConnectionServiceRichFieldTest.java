@@ -27,6 +27,7 @@ import static org.mockito.Mockito.when;
 class ProviderConnectionServiceRichFieldTest {
 
     @Autowired ProviderConnectionService service;
+    @Autowired com.jean325.threadkeeper.snapshot.domain.ThreadSnapshotRepository snapshotsRepository;
     @Autowired SourceSessionRepository sourceSessionRepository;
     @Autowired ThreadRepository threadRepository;
     @MockBean BridgeImportClient bridgeImportClient;
@@ -159,5 +160,40 @@ class ProviderConnectionServiceRichFieldTest {
 
         assertThat(thread.getTitle()).isEqualTo("Named by hand");
         assertThat(thread.getOriginalIntent()).isEqualTo("Real intent");
+    }
+    @Test
+    void repeatedImportDoesNotAppendSnapshotsOrRegressAManualActivity() {
+        BridgeImportPayload payload = new BridgeImportPayload("2026-05-30T00:00:00Z", List.of("CODEX"),
+                List.of(new BridgeImportPayload.SourceSessionPayload(
+                        "CODEX", "stable", "session", "/p/stable.jsonl", "Stable session",
+                        "2026-05-30T00:00:00Z", "{}", null, "2026-05-01T10:00:00Z",
+                        "example-api", "intent", "agent action")));
+        when(bridgeImportClient.runImport(any(), any())).thenReturn(payload);
+        var request = new RunProviderImportRequest(null, null, "full", "codex", false);
+        service.runImport(connectionId, request);
+        Thread thread = sourceSessionRepository.findByProviderConnectionIdAndProviderSessionKey(connectionId, "stable")
+                .orElseThrow().getThread();
+        thread.updateNextAction("Manual task");
+        var manualActivity = thread.getLastActivityAt();
+        long snapshots = snapshotsRepository.count();
+        service.runImport(connectionId, request);
+        assertThat(thread.getCurrentNextAction()).isEqualTo("Manual task");
+        assertThat(thread.getLastActivityAt()).isEqualTo(manualActivity);
+        assertThat(snapshotsRepository.count()).isEqualTo(snapshots);
+    }
+    @Test
+    void linkingANewSourcePreservesTheExistingThreadsIntentAndManualAction() {
+        Thread thread = threadRepository.save(new Thread("example-api", "My task",
+                com.jean325.threadkeeper.thread.domain.ThreadPriority.MEDIUM, "My intent", "goal", "done"));
+        thread.updateNextAction("My pinned action");
+        var activity = thread.getLastActivityAt();
+        var item = new com.jean325.threadkeeper.provider.dto.ImportSourceSessionsRequest.SourceSessionImportRequest(
+                thread.getId(), "example-api", "CODEX", "linked-source", "session", "/p/linked.jsonl", "Imported",
+                "{}", "Agent intent", "Agent suggestion", null, "2026-01-01T00:00:00Z");
+        service.importSourceSessions(connectionId, new com.jean325.threadkeeper.provider.dto.ImportSourceSessionsRequest(
+                "full", false, List.of(item)));
+        assertThat(thread.getOriginalIntent()).isEqualTo("My intent");
+        assertThat(thread.getCurrentNextAction()).isEqualTo("My pinned action");
+        assertThat(thread.getLastActivityAt()).isEqualTo(activity);
     }
 }

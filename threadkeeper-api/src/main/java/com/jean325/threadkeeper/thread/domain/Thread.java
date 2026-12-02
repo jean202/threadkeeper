@@ -49,6 +49,9 @@ public class Thread extends BaseEntity {
     @JdbcTypeCode(SqlTypes.LONGVARCHAR)
     private String currentNextAction;
 
+    @Column(nullable = false)
+    private boolean nextActionManuallySet;
+
     @Enumerated(EnumType.STRING)
     @Column(nullable = false, length = 20)
     private DriftStatus driftStatus;
@@ -169,12 +172,13 @@ public class Thread extends BaseEntity {
 
     public void updateNextAction(String currentNextAction) {
         this.currentNextAction = currentNextAction;
+        this.nextActionManuallySet = true;
         this.lastActivityAt = Instant.now();
     }
 
     public void touch(String inferredNextAction) {
         this.lastActivityAt = Instant.now();
-        if (inferredNextAction != null && !inferredNextAction.isBlank()) {
+        if (!nextActionManuallySet && inferredNextAction != null && !inferredNextAction.isBlank()) {
             this.currentNextAction = inferredNextAction;
         }
     }
@@ -204,11 +208,17 @@ public class Thread extends BaseEntity {
         }
     }
 
+    public void refreshImportedSession(String nextAction, Instant activity) {
+        if (activity != null && (lastActivityAt == null || !activity.isBefore(lastActivityAt))) {
+            applyImportedSession(null, nextAction, activity);
+        }
+    }
+
     public void applyImportedSession(String originalIntent, String currentNextAction, Instant lastActivityAt) {
         if (originalIntent != null && !originalIntent.isBlank()) {
             this.originalIntent = originalIntent;
         }
-        if (currentNextAction != null && !currentNextAction.isBlank()) {
+        if (!nextActionManuallySet && currentNextAction != null && !currentNextAction.isBlank()) {
             this.currentNextAction = currentNextAction;
         }
         if (lastActivityAt != null) {

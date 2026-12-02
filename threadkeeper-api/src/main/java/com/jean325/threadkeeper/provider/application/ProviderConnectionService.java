@@ -26,6 +26,7 @@ import java.time.Instant;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
@@ -213,14 +214,16 @@ public class ProviderConnectionService {
                 .findByProviderConnectionIdAndProviderSessionKey(connection.getId(), item.providerSessionKey())
                 .orElse(null);
         if (existing != null) {
+            boolean activityChanged = !Objects.equals(existing.getLastActivityAt(), lastActivityAt)
+                    || !Objects.equals(existing.getTitle(), item.title());
             String previousTitle = existing.getTitle();
             existing.refreshFromImport(item.sourcePath(), item.sourceType(), item.title(), item.metadataJson(), startedAt, lastActivityAt);
             // Refresh thread: advance nextAction + lastActivity; keep originalIntent stable (pass null).
-            existing.getThread().applyImportedSession(null, item.nextAction(), lastActivityAt);
+            existing.getThread().refreshImportedSession(item.nextAction(), lastActivityAt);
             // ...unless the first import could only give it placeholders, which
             // a better-informed bridge can now replace.
             existing.getThread().adoptImportedNaming(previousTitle, item.title(), item.originalIntent());
-            threadSnapshotRepository.save(new ThreadSnapshot(
+            if (activityChanged) threadSnapshotRepository.save(new ThreadSnapshot(
                     existing.getThread(),
                     SnapshotType.PROGRESS,
                     "Refreshed imported source session from " + providerType.name() + ".",
@@ -232,8 +235,13 @@ public class ProviderConnectionService {
             return existing;
         }
 
-        Thread thread = findOrCreateThreadForImport(providerType, item);
-        thread.applyImportedSession(item.originalIntent(), item.nextAction(), lastActivityAt);
+        ResolvedThread resolved = findOrCreateThreadForImport(providerType, item);
+        Thread thread = resolved.thread();
+        if (resolved.created()) {
+            thread.applyImportedSession(item.originalIntent(), item.nextAction(), lastActivityAt);
+        } else {
+            thread.refreshImportedSession(item.nextAction(), lastActivityAt);
+        }
 
         SourceSession sourceSession = sourceSessionRepository.save(new SourceSession(
                 thread,
@@ -272,7 +280,9 @@ public class ProviderConnectionService {
         }
     }
 
-    private Thread findOrCreateThreadForImport(
+    private record ResolvedThread(Thread thread, boolean created) {}
+
+    private ResolvedThread findOrCreateThreadForImport(
             ProviderType providerType,
             ImportSourceSessionsRequest.SourceSessionImportRequest item
     ) {
@@ -283,8 +293,7 @@ public class ProviderConnectionService {
                             "The requested thread does not exist.",
                             HttpStatus.NOT_FOUND
                     ));
-            explicitThread.touch("Review linked import for " + providerType.name() + ".");
-            return explicitThread;
+            return new ResolvedThread(explicitThread, false);
         }
 
         boolean isSessionImport = "session".equalsIgnoreCase(item.sourceType());
@@ -302,8 +311,7 @@ public class ProviderConnectionService {
                                 ThreadStatus.ACTIVE
                         );
                 if (sameProjectAndTitle != null) {
-                    sameProjectAndTitle.touch("Review linked import for " + providerType.name() + ".");
-                    return sameProjectAndTitle;
+                    return new ResolvedThread(sameProjectAndTitle, false);
                 }
             }
 
@@ -312,12 +320,11 @@ public class ProviderConnectionService {
                     ThreadStatus.ACTIVE
             );
             if (existingByTitle != null) {
-                existingByTitle.touch("Review linked import for " + providerType.name() + ".");
-                return existingByTitle;
+                return new ResolvedThread(existingByTitle, false);
             }
         }
 
-        return threadRepository.save(new Thread(
+        return new ResolvedThread(threadRepository.save(new Thread(
                 item.projectKey() == null || item.projectKey().isBlank()
                         ? "imported-" + providerType.name().toLowerCase()
                         : item.projectKey(),
@@ -326,6 +333,6 @@ public class ProviderConnectionService {
                 Thread.importPlaceholderIntent(providerType.name(), item.sourceType()),
                 "Review imported context and set next action.",
                 "Thread is classified and linked to a concrete task."
-        ));
+        )), true);
     }
 }
