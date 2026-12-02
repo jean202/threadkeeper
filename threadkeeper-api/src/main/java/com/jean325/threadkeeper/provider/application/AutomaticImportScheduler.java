@@ -5,6 +5,12 @@ import com.jean325.threadkeeper.provider.dto.RunProviderImportRequest;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
+import java.util.Arrays;
+import java.util.HashMap;
+import java.util.Locale;
+import java.util.Map;
+import java.util.Set;
+import java.util.stream.Collectors;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.scheduling.annotation.Scheduled;
@@ -12,83 +18,52 @@ import org.springframework.stereotype.Component;
 
 @Component
 public class AutomaticImportScheduler {
-
     private static final Logger log = LoggerFactory.getLogger(AutomaticImportScheduler.class);
-
-    private final ProviderConnectionService providerConnectionService;
+    private final ProviderConnectionService service;
     private final ImportSchedulerProperties properties;
     private final Clock clock;
+    private final Map<Long, Instant> lastAttempts = new HashMap<>();
 
-    private volatile Instant lastAttempt;
-
-    public AutomaticImportScheduler(
-            ProviderConnectionService providerConnectionService,
-            ImportSchedulerProperties properties,
-            Clock clock
-    ) {
-        this.providerConnectionService = providerConnectionService;
+    public AutomaticImportScheduler(ProviderConnectionService service, ImportSchedulerProperties properties, Clock clock) {
+        this.service = service;
         this.properties = properties;
         this.clock = clock;
     }
 
-    @Scheduled(
-            initialDelayString = "${threadkeeper.import-scheduler.check-delay-ms:3600000}",
-            fixedDelayString = "${threadkeeper.import-scheduler.check-delay-ms:3600000}"
-    )
-    public void runDueImport() {
-        if (!properties.isEnabled()) {
-            return;
+    @Scheduled(initialDelayString = "${threadkeeper.import-scheduler.initial-delay-ms:10000}",
+            fixedDelayString = "${threadkeeper.import-scheduler.check-delay-ms:3600000}")
+    public synchronized void runDueImport() {
+        if (!properties.isEnabled()) return;
+        Set<String> targets = Arrays.stream(properties.getTarget().split(","))
+                .map(String::trim).map(t -> t.toLowerCase(Locale.ROOT)).collect(Collectors.toSet());
+        for (ProviderConnectionResponse connection : service.listConnections()) {
+            if ("DISCONNECTED".equals(connection.status())) continue;
+            if (properties.getConnectionId() > 0 && connection.id() != properties.getConnectionId()) continue;
+            String target = connection.provider().toLowerCase(Locale.ROOT);
+            if (!targets.contains(target)) continue;
+            var request = new RunProviderImportRequest(properties.getMigratorPath(), properties.getBridgePath(),
+                    properties.getProfile(), target, properties.isIncludeSensitive());
+            if (request.needsMigrator() && !request.hasMigratorPath()) {
+                log.warn("Automatic import: target '{}' needs migrator-path; skipping.", target);
+                continue;
+            }
+            Instant cutoff = clock.instant().minus(Duration.ofHours(properties.getStalenessThresholdHours()));
+            Instant lastAttempt = lastAttempts.get(connection.id());
+            // Every process start catches up once. Later ticks respect successful manual imports too.
+            if (lastAttempt != null && (lastAttempt.isAfter(cutoff)
+                    || (connection.lastImportAt() != null && connection.lastImportAt().isAfter(cutoff)))) continue;
+            lastAttempts.put(connection.id(), clock.instant());
+            try {
+                service.runImport(connection.id(), request);
+                log.info("Automatic import completed for connection id={} ({}).", connection.id(), target);
+            } catch (Exception failure) {
+                log.warn("Automatic import failed for connection id={} ({}).", connection.id(), target);
+                try {
+                    service.recordImportFailure(connection.id(), failure);
+                } catch (Exception recordingFailure) {
+                    log.warn("Could not persist import failure for connection id={}.", connection.id());
+                }
+            }
         }
-        RunProviderImportRequest request = new RunProviderImportRequest(
-                properties.getMigratorPath(),
-                properties.getBridgePath(),
-                properties.getProfile(),
-                properties.getTarget(),
-                properties.isIncludeSensitive()
-        );
-        // Codex and Claude are read from disk; only other targets need the migrator.
-        if (request.needsMigrator() && !request.hasMigratorPath()) {
-            log.warn("Automatic import: target '{}' needs migrator-path, which is blank; skipping.",
-                    request.targetOrDefault());
-            return;
-        }
-
-        ProviderConnectionResponse connection = findActiveConnection(properties.getConnectionId());
-        if (connection == null) {
-            log.warn(
-                    "Automatic import: connection id={} not found or not ACTIVE; skipping.",
-                    properties.getConnectionId()
-            );
-            return;
-        }
-
-        if (!shouldRun(connection)) {
-            return;
-        }
-
-        // Stamp before the attempt so a failed import also opens the throttle window
-        // (failed imports roll back, so lastImportAt would otherwise stay stale and retry every tick).
-        lastAttempt = clock.instant();
-        try {
-            providerConnectionService.runImport(connection.id(), request);
-            log.info("Automatic import completed for connection id={}.", connection.id());
-        } catch (Exception e) {
-            log.warn("Automatic import failed for connection id={}: {}", connection.id(), e.getMessage());
-        }
-    }
-
-    private ProviderConnectionResponse findActiveConnection(long connectionId) {
-        return providerConnectionService.listConnections().stream()
-                .filter(c -> c.id() != null && c.id().equals(connectionId))
-                .filter(c -> "ACTIVE".equals(c.status()))
-                .findFirst()
-                .orElse(null);
-    }
-
-    private boolean shouldRun(ProviderConnectionResponse connection) {
-        Instant cutoff = clock.instant().minus(Duration.ofHours(properties.getStalenessThresholdHours()));
-        boolean importStale = connection.lastImportAt() == null || connection.lastImportAt().isBefore(cutoff);
-        boolean attemptStale = lastAttempt == null || lastAttempt.isBefore(cutoff);
-        return importStale && attemptStale;
     }
 }

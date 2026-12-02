@@ -50,7 +50,7 @@ class ProviderConnectionLatestImportControllerTest {
                                 {
                                   "provider": "CODEX",
                                   "accountLabel": "default",
-                                  "homePath": "/Users/jean325"
+                                  "homePath": "/Users/jean325/.codex/sessions"
                                 }
                                 """))
                 .andExpect(status().isCreated())

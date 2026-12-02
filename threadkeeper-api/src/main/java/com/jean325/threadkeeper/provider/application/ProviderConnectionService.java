@@ -23,9 +23,11 @@ import com.jean325.threadkeeper.thread.domain.Thread;
 import com.jean325.threadkeeper.thread.domain.ThreadPriority;
 import com.jean325.threadkeeper.thread.domain.ThreadRepository;
 import java.time.Instant;
+import java.nio.file.Path;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Locale;
 import java.util.Objects;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.http.HttpStatus;
@@ -34,6 +36,8 @@ import org.springframework.transaction.annotation.Transactional;
 
 @Service
 public class ProviderConnectionService {
+
+    private static final org.slf4j.Logger log = org.slf4j.LoggerFactory.getLogger(ProviderConnectionService.class);
 
     /** How many recent sessions the settings screen shows. */
     private static final int RECENT_SESSION_LIMIT = 5;
@@ -106,6 +110,20 @@ public class ProviderConnectionService {
     @Transactional
     public List<SourceSessionResponse> runImport(Long connectionId, RunProviderImportRequest request) {
         ProviderConnection connection = getConnectionOrThrow(connectionId);
+        String target = connection.getProvider().name().toLowerCase(Locale.ROOT);
+        String homePath = connection.getHomePath();
+        if (("codex".equals(target) || "claude".equals(target)) && homePath != null && !homePath.isBlank()) {
+            Path root = Path.of(homePath).normalize();
+            if (!root.isAbsolute() || root.equals(Path.of(System.getProperty("user.home")).normalize())) {
+                throw new ApiException("INVALID_SESSION_ROOT",
+                        "Use an absolute sessions/projects directory, not the user home.", HttpStatus.BAD_REQUEST);
+            }
+        }
+        if (request.target() != null && !target.equals(request.target().trim().toLowerCase(Locale.ROOT))) {
+            throw new ApiException("IMPORT_TARGET_MISMATCH", "Import one provider per connection.", HttpStatus.BAD_REQUEST);
+        }
+        request = new RunProviderImportRequest(request.migratorPath(), request.bridgePath(),
+                request.profile(), target, request.includeSensitive());
         BridgeImportPayload payload = bridgeImportClient.runImport(request, connection.getHomePath());
         ImportSourceSessionsRequest importRequest = new ImportSourceSessionsRequest(
                 request.profile() == null ? "full" : request.profile(),
@@ -128,6 +146,17 @@ public class ProviderConnectionService {
                         .toList()
         );
         return importSourceSessions(connectionId, importRequest);
+    }
+
+    @Transactional
+    public void recordImportFailure(Long connectionId, Exception failure) {
+        providerConnectionRepository.findById(connectionId).ifPresent(connection -> {
+            String reason = failure instanceof ApiException api ? api.getCode() : failure.getClass().getSimpleName();
+            String diagnostic = failure instanceof ApiException api ? api.getMessage() : reason;
+            if (diagnostic.length() > 500) diagnostic = diagnostic.substring(0, 500);
+            log.warn("Import failed: connection={} code={} diagnostic={}", connectionId, reason, diagnostic);
+            connection.markImportFailed("가져오기 실패 (" + reason + "): " + diagnostic);
+        });
     }
 
     /**

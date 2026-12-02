@@ -22,6 +22,7 @@ import {
   EvaluateNotificationRulesResponse,
   NotificationRuleResponse,
   LatestImportResponse,
+  ImportStatusResponse,
   ProviderConnectionResponse,
   ResetConnectionImportsResponse,
 } from '@/types/settings';
@@ -218,6 +219,11 @@ export class ThreadKeeperClient {
   }
 
   // --- provider connections (Screen E) ---
+
+  async getImportStatus(): Promise<ImportStatusResponse> {
+    const response = await this.client.get<ImportStatusResponse>('/import-status');
+    return response.data;
+  }
 
   async listProviderConnections(): Promise<ProviderConnectionResponse[]> {
     const response = await this.client.get<ProviderConnectionResponse[]>('/provider-connections');

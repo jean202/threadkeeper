@@ -82,6 +82,14 @@ class ProcessBridgeImportClientTest {
     }
 
     @Test
+    void usesClaudeHomeForAClaudeTarget() {
+        var request = new RunProviderImportRequest(null, null, "full", "claude", false);
+        assertThat(client.buildCommand(request, "/custom/claude/projects"))
+                .containsSequence("--claude-home", "/custom/claude/projects")
+                .doesNotContain("--codex-home");
+    }
+
+    @Test
     void transformPayloadInjectsMetadataJsonAndPreservesRichFields() throws Exception {
         // Mirrors Spring's auto-configured ObjectMapper, which disables FAIL_ON_UNKNOWN_PROPERTIES.
         ObjectMapper mapper = new ObjectMapper()
@@ -124,5 +132,30 @@ class ProcessBridgeImportClientTest {
         assertThatThrownBy(() -> strictMapper.treeToValue(transformed, BridgeImportPayload.class))
                 .isInstanceOf(JsonProcessingException.class)
                 .hasMessageContaining("metadata");
+    }
+    @org.junit.jupiter.api.io.TempDir
+    java.nio.file.Path directory;
+
+    @Test
+    void missingSessionRootFailsInsteadOfReportingASuccessfulEmptyImport() {
+        assertThatThrownBy(() -> client.runImport(request(), directory.resolve("missing").toString()))
+                .isInstanceOf(com.jean325.threadkeeper.global.error.ApiException.class)
+                .extracting("code").isEqualTo("SESSION_ROOT_NOT_READABLE");
+    }
+
+    @Test
+    void aFileCannotBeUsedAsTheSessionRoot() throws Exception {
+        var file = java.nio.file.Files.createFile(directory.resolve("file"));
+        assertThatThrownBy(() -> client.runImport(request(), file.toString()))
+                .extracting("code").isEqualTo("SESSION_ROOT_NOT_READABLE");
+    }
+
+    @Test
+    void theClaudeConfigurationDirectoryCannotReplaceItsProjectsRoot() throws Exception {
+        var root = java.nio.file.Files.createDirectory(directory.resolve(".claude"));
+        java.nio.file.Files.createDirectory(root.resolve("projects"));
+        var request = new RunProviderImportRequest(null, null, "full", "claude", false);
+        assertThatThrownBy(() -> client.runImport(request, root.toString()))
+                .extracting("code").isEqualTo("INVALID_SESSION_ROOT");
     }
 }

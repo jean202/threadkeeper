@@ -152,31 +152,42 @@ curl -sS -X POST http://localhost:8080/api/v1/provider-connections \
   -d '{
     "provider": "CODEX",
     "accountLabel": "default",
-    "homePath": "/Users/jean325"
+    "homePath": "/path/to/.codex/sessions"
   }'
 ```
 
 ## 5. Run End-To-End Import
 
-This calls:
+Source-reviewed on 2026-10-05. Replace the example path with your bridge
+directory and `1` with the connection ID returned above. For a CODEX connection,
+`homePath` is forwarded as `--codex-home`: use the sessions root, not the user home.
+
+For Codex and Claude connections, this calls:
 
 - `threadkeeper-api`
 - `agent-state-migrator-bridge`
-- `agent-state-migrator inspect --json`
+- direct Codex and Claude session collectors (no migrator required)
+
+This POST reads personal session files and persists imported data. It is an
+operational action, not a documentation check. Each connection imports its own provider only. Its `homePath` is forwarded as
+`--codex-home` for Codex or `--claude-home` for Claude. Blank paths use the provider defaults.
 
 ```bash
 curl -sS -X POST http://localhost:8080/api/v1/provider-connections/1/imports/run \
   -H 'Content-Type: application/json' \
   -d '{
-    "migratorPath": "/Users/jean325/IdeaProjects/company/tixpass/agent-state-migrator",
-    "bridgePath": "/Users/jean325/portfolio/projects/threadkeeper/agent-state-migrator-bridge",
+    "bridgePath": "/path/to/threadkeeper/agent-state-migrator-bridge",
     "profile": "full",
-    "target": "codex,claude",
+    "target": "codex",
     "includeSensitive": false
   }'
 ```
 
 ## 6. Inspect Imported State
+
+Other targets require `migratorPath` and depend on the external migrator's actual
+support. See [provider import](reference/provider-import.md). `includeSensitive`
+does not guarantee redaction of every secret in directly read session text.
 
 Threads:
 
@@ -333,3 +344,29 @@ clears the warning on the next evaluation.
   the top three, since an event belongs to a single thread
 - desktop and email channels are still no-op dispatchers, so only Discord
   actually renders a message
+
+## Automatic imports and recovery
+
+Automatic imports remain opt-in (`THREADKEEPER_IMPORT_ENABLED=true`). The first
+check runs 10 seconds after startup, then hourly. Each eligible connection imports
+only its own provider. `THREADKEEPER_IMPORT_TARGET` defaults to `codex,claude`;
+`THREADKEEPER_IMPORT_CONNECTION_ID=0` selects all eligible connections (positive
+values restrict it to one). The default staleness threshold is 1 hour.
+Failures are recorded without blocking other connections and ERROR connections
+are retried on later ticks. Manual imports also persist failures.
+
+`GET /api/v1/import-status` reports the effective enabled flag, check interval,
+and eligible connections with their last successful import and error. The web
+shows this on every page, refreshes it every minute and when the tab regains focus.
+Two missed check intervals produce a delay warning.
+
+Before repairing existing imports, stop the API and create a PostgreSQL custom
+format dump. Restore it into a separate database to verify both the backup and
+cleanup. Retain threads with manual notes, actions, status changes, or handoffs.
+Historical conversations from old backup roots are retained; only clearly
+unrelated fixtures, OpenClaw sessions, and legacy configuration aggregates are
+cleanup candidates. Never use the full reset endpoint for this recovery.
+
+For local LaunchAgent operation, put non-secret import settings in its
+EnvironmentVariables and reload the API agent. `start.sh` also sources `.env`;
+verify the effective status endpoint after restarting.

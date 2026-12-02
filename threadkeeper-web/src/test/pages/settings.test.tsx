@@ -136,7 +136,7 @@ describe('provider settings', () => {
     expect(await screen.findByRole('heading', { name: '연결된 도구 (1)' })).toBeInTheDocument();
     expect(screen.getByText(/Codex · default/)).toBeInTheDocument();
     expect(screen.getByText(/가져온 세션: 3개/)).toBeInTheDocument();
-    expect(screen.getByText(/홈 경로: \/home\/user/)).toBeInTheDocument();
+    expect(screen.getByText(/세션 폴더: \/home\/user/)).toBeInTheDocument();
   });
 
   it('surfaces an ingestion error when the last import failed', async () => {

@@ -60,4 +60,25 @@ class ProviderConnectionRunImportCodexHomeTest {
         // Blank/null home path is passed through unchanged so the bridge falls back to ~/.codex/sessions.
         assertThat(codexHome.getValue()).isNull();
     }
+    @Test
+    void rejectsTheUserHomeBeforeScanningAndDefaultsToTheConnectionProvider() {
+        when(bridgeImportClient.runImport(any(), any())).thenReturn(emptyPayload());
+        Long connectionId = createConnection(System.getProperty("user.home"));
+        org.assertj.core.api.Assertions.assertThatThrownBy(() -> service.runImport(connectionId,
+                new RunProviderImportRequest(null, null, "full", "codex", false)))
+                .isInstanceOf(com.jean325.threadkeeper.global.error.ApiException.class)
+                .hasMessageContaining("sessions");
+        org.mockito.Mockito.verifyNoInteractions(bridgeImportClient);
+    }
+
+    @Test
+    void aClaudeConnectionDefaultsToClaudeAndPassesItsProjectsRoot() {
+        when(bridgeImportClient.runImport(any(), any())).thenReturn(emptyPayload());
+        Long connectionId = service.createConnection(new CreateProviderConnectionRequest(
+                ProviderType.CLAUDE, "label", "/custom/claude/projects")).id();
+        service.runImport(connectionId, new RunProviderImportRequest(null, null, "full", null, false));
+        var request = ArgumentCaptor.forClass(RunProviderImportRequest.class);
+        verify(bridgeImportClient).runImport(request.capture(), org.mockito.ArgumentMatchers.eq("/custom/claude/projects"));
+        assertThat(request.getValue().target()).isEqualTo("claude");
+    }
 }
