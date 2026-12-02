@@ -1,18 +1,21 @@
 # Agent State Migrator Bridge
 
-This module bridges `agent-state-migrator` and ThreadKeeper.
+This module collects local AI sessions and normalizes them for ThreadKeeper.
+Codex and Claude use direct collectors; other targets are delegated to an
+external `agent-state-migrator` when configured. Their support depends on that
+external implementation. See the [provider reference](../docs/reference/provider-import.md).
 
 Its responsibilities are:
 
-- invoke `agent-state-migrator inspect`
+- collect Codex and Claude sessions directly, or invoke migrator inspect for other targets
 - parse provider artifacts
 - normalize results into ThreadKeeper import payloads
 
-Planned entry points:
+Implemented entry points in `src/index.js`:
 
 - `inspectProviders()`
 - `importSourceSessions()`
-- `mapArtifactsToCanonicalEvents()`
+- `mapInspectResultsToCanonicalImportPayload()`
 
 ## Where sessions come from
 
@@ -77,3 +80,11 @@ to pick it exits 2 and lists the recent ones on stderr.
 The `/codex-resume` Claude skill in [`skills/codex-resume`](../skills/codex-resume)
 runs this and has Claude check the packet against `git status` before carrying
 on. `scripts/install-codex-resume-skill.sh` links it into `~/.claude/skills`.
+
+### API connection roots
+
+The API imports one provider per connection. A Codex connection's `homePath`
+becomes `--codex-home` (sessions root); a Claude connection's `homePath` becomes
+`--claude-home` (projects root). An omitted API target uses the connection's own
+provider; mixed targets are rejected. CLI multi-provider collection remains
+available with its separate root flags.

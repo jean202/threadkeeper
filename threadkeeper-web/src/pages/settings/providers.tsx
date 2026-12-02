@@ -96,7 +96,7 @@ export default function ProviderSettings() {
                   {connection.accountLabel ? ` · ${connection.accountLabel}` : ''}
                 </strong>{' '}
                 — {label(CONNECTION_STATUS_LABEL, connection.status)}
-                <div>홈 경로: {connection.homePath || '—'}</div>
+                <div>세션 폴더: {connection.homePath || '—'}</div>
                 <div>마지막 가져오기: {formatTimestamp(connection.lastImportAt)}</div>
                 <div>가져온 세션: {connection.importedSessionCount}개</div>
                 {connection.lastErrorMessage && (
@@ -181,6 +181,7 @@ export default function ProviderSettings() {
 
       <section>
         <h2>새 연결 추가</h2>
+        <p>Codex는 ~/.codex/sessions, Claude는 ~/.claude/projects 폴더를 사용해요. 사용자 홈 전체를 지정하지 마세요. 직접 입력할 때는 절대 경로를 사용해 주세요.</p>
         <form onSubmit={onCreate}>
           <label htmlFor="provider">AI 도구</label>{' '}
           <select
@@ -201,13 +202,13 @@ export default function ProviderSettings() {
             onChange={(e) => setAccountLabel(e.target.value)}
             maxLength={100}
           />{' '}
-          <label htmlFor="homePath">홈 경로</label>{' '}
+          <label htmlFor="homePath">세션 폴더</label>{' '}
           <input
             id="homePath"
             value={homePath}
             onChange={(e) => setHomePath(e.target.value)}
             maxLength={300}
-            placeholder="/Users/사용자이름"
+            placeholder={provider === 'CLAUDE' ? '~/.claude/projects (비우면 기본 경로)' : '~/.codex/sessions (비우면 기본 경로)'}
           />{' '}
           <button type="submit" disabled={busy !== null}>
             {busy === '연결 추가' ? '추가 중...' : '연결 추가'}

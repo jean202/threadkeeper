@@ -6,14 +6,14 @@ import org.springframework.boot.context.properties.ConfigurationProperties;
 public class ImportSchedulerProperties {
 
     private boolean enabled = false;
-    private long connectionId = 1;
+    private long connectionId = 0;
     private String target = "codex,claude";
     private String migratorPath = "";
     private String bridgePath = "";
     private String profile = "full";
     private boolean includeSensitive = false;
     private long checkDelayMs = 3_600_000L;
-    private long stalenessThresholdHours = 20;
+    private long stalenessThresholdHours = 1;
 
     public boolean isEnabled() {
         return enabled;

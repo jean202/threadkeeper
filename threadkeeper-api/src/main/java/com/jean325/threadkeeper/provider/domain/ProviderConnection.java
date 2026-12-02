@@ -80,4 +80,9 @@ public class ProviderConnection extends BaseEntity {
         this.lastImportAt = Instant.now();
         this.lastErrorMessage = null;
     }
+
+    public void markImportFailed(String message) {
+        this.status = ProviderConnectionStatus.ERROR;
+        this.lastErrorMessage = message;
+    }
 }

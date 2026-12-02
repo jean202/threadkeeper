@@ -56,7 +56,12 @@ public class ProviderConnectionController {
             @PathVariable Long connectionId,
             @Valid @RequestBody RunProviderImportRequest request
     ) {
-        return providerConnectionService.runImport(connectionId, request);
+        try {
+            return providerConnectionService.runImport(connectionId, request);
+        } catch (Exception failure) {
+            providerConnectionService.recordImportFailure(connectionId, failure);
+            throw failure;
+        }
     }
 
     @GetMapping("/{connectionId}/imports/latest")

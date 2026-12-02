@@ -10,13 +10,13 @@ class ImportSchedulerPropertiesTest {
     void hasSafeDefaults() {
         ImportSchedulerProperties p = new ImportSchedulerProperties();
         assertThat(p.isEnabled()).isFalse();
-        assertThat(p.getConnectionId()).isEqualTo(1L);
+        assertThat(p.getConnectionId()).isZero();
         assertThat(p.getTarget()).isEqualTo("codex,claude");
         assertThat(p.getMigratorPath()).isEqualTo("");
         assertThat(p.getBridgePath()).isEqualTo("");
         assertThat(p.getProfile()).isEqualTo("full");
         assertThat(p.isIncludeSensitive()).isFalse();
         assertThat(p.getCheckDelayMs()).isEqualTo(3_600_000L);
-        assertThat(p.getStalenessThresholdHours()).isEqualTo(20L);
+        assertThat(p.getStalenessThresholdHours()).isEqualTo(1L);
     }
 }

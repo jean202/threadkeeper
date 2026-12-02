@@ -1,5 +1,7 @@
+import { useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/router';
+import { describeApiError, threadKeeperClient } from '@/api/client';
 
 const LINKS = [
   { href: '/', label: '스레드' },
@@ -42,6 +44,45 @@ export default function NavBar() {
           </Link>
         );
       })}
+      <ShutdownButton />
     </nav>
+  );
+}
+
+/**
+ * Turns the whole local stack off. There is no matching "on": once it works,
+ * this page is gone too, so the message says how it comes back.
+ */
+function ShutdownButton() {
+  const [state, setState] = useState<'idle' | 'stopping' | 'stopped'>('idle');
+  const [error, setError] = useState<string | null>(null);
+
+  async function shutdown() {
+    const confirmed = window.confirm(
+      'ThreadKeeper를 꺼요. 웹·API·DB가 모두 종료되고 다음 로그인 때 다시 켜져요. 계속할까요?',
+    );
+    if (!confirmed) return;
+    setState('stopping');
+    setError(null);
+    try {
+      await threadKeeperClient.shutdown();
+      setState('stopped');
+    } catch (err) {
+      setError(describeApiError(err, '끄지 못했어요.'));
+      setState('idle');
+    }
+  }
+
+  return (
+    <span style={{ marginLeft: 'auto', display: 'flex', gap: '8px', alignItems: 'center' }}>
+      {error && <span role="alert">오류: {error}</span>}
+      {state === 'stopped' ? (
+        <span role="status">종료했어요. 이 탭은 닫아도 되고, 다음 로그인 때 다시 켜져요.</span>
+      ) : (
+        <button onClick={shutdown} disabled={state === 'stopping'}>
+          {state === 'stopping' ? '끄는 중...' : '끄기'}
+        </button>
+      )}
+    </span>
   );
 }

@@ -1,5 +1,7 @@
 # ThreadKeeper Integration Architecture
 
+> Historical design. Source review on 2026-10-05: Codex and Claude session imports now use direct collectors rather than migrator inspect. See the [current provider reference](reference/provider-import.md) and [documentation map](README.md). The sections below preserve the original design intent; they do not establish the current supported import flow.
+
 ## 1. Positioning
 
 ThreadKeeper should not replace `agent-state-migrator`.

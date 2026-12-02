@@ -35,3 +35,8 @@ dependencies {
 tasks.withType<Test>().configureEach {
     useJUnitPlatform()
 }
+
+// scripts/start.sh runs this jar; a fixed name keeps it independent of the version.
+tasks.bootJar {
+    archiveFileName.set("threadkeeper-api.jar")
+}

@@ -58,3 +58,9 @@ export interface ResetConnectionImportsResponse {
   sourceSessionsDeleted: number;
   snapshotsDeleted: number;
 }
+
+export interface ImportStatusResponse {
+  enabled: boolean;
+  checkDelayMs: number;
+  connections: ProviderConnectionResponse[];
+}

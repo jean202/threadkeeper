@@ -29,6 +29,10 @@ links the skill into `~/.claude/skills`. See
 
 ## Documents
 
+- [Current implementation map](docs/README.md): start here before the historical design documents below
+- [Provider import reference](docs/reference/provider-import.md): direct collectors, project keys, scheduler defaults
+- [Portfolio scan JSON contract](../../portfolio-tracker/docs/contracts/portfolio-scan-result.md)
+- [Threads API contract for tracker](../../portfolio-tracker/docs/contracts/threadkeeper-threads.md)
 - [01 PRD](docs/01-prd.md)
 - [02 Integration Architecture](docs/02-integration-architecture.md)
 - [03 MVP Screens And Features](docs/03-mvp-screens-and-features.md)

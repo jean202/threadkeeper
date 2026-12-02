@@ -1,5 +1,7 @@
 # Bridge Spec
 
+> Initial design record. Source review on 2026-10-05: Codex and Claude are collected directly. Use the [current README](README.md) and [provider reference](../docs/reference/provider-import.md) for implemented paths and options. The proposed contract below is historical.
+
 ## Initial CLI Contract
 
 ThreadKeeper should invoke `agent-state-migrator` in inspect mode first.

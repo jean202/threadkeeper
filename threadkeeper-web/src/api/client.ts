@@ -22,6 +22,7 @@ import {
   EvaluateNotificationRulesResponse,
   NotificationRuleResponse,
   LatestImportResponse,
+  ImportStatusResponse,
   ProviderConnectionResponse,
   ResetConnectionImportsResponse,
 } from '@/types/settings';
@@ -219,6 +220,11 @@ export class ThreadKeeperClient {
 
   // --- provider connections (Screen E) ---
 
+  async getImportStatus(): Promise<ImportStatusResponse> {
+    const response = await this.client.get<ImportStatusResponse>('/import-status');
+    return response.data;
+  }
+
   async listProviderConnections(): Promise<ProviderConnectionResponse[]> {
     const response = await this.client.get<ProviderConnectionResponse[]>('/provider-connections');
     return response.data;
@@ -263,6 +269,14 @@ export class ThreadKeeperClient {
       `/provider-connections/${connectionId}/imports`,
     );
     return response.data;
+  }
+
+  /**
+   * Stops the web, the database and the API. The empty body is deliberate:
+   * without one axios drops the JSON content type the API insists on.
+   */
+  async shutdown(): Promise<void> {
+    await this.client.post('/system/shutdown', {});
   }
 
   async getPortfolioReadiness(): Promise<Map<string, PortfolioReadiness>> {

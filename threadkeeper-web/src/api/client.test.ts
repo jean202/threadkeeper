@@ -122,3 +122,20 @@ describe('listThreads query building', () => {
     expect(queryOf(sent[0])).toBe('status=BLOCKED');
   });
 });
+
+describe('shutdown', () => {
+  it('posts JSON, since the API refuses anything another site could send without a preflight', async () => {
+    const client = new ThreadKeeperClient('http://127.0.0.1:8080/api/v1');
+    const sent = captureRequests(client);
+
+    await client.shutdown();
+
+    expect(sent).toHaveLength(1);
+    expect(sent[0].method).toBe('post');
+    expect(sent[0].url).toBe('/system/shutdown');
+    // axios drops Content-Type when there is no body, so an empty call would 415.
+    expect(new Headers(sent[0].headers as Record<string, string>).get('content-type')).toBe(
+      'application/json',
+    );
+  });
+});

@@ -17,6 +17,7 @@ interface HomeData {
 }
 
 const NO_FILTERS: ThreadSearchParams = {};
+const PAGE_SIZE = 20;
 
 export default function Home() {
   // Held as one object so the identity only changes when a search is submitted;
@@ -26,6 +27,8 @@ export default function Home() {
   // screen until the next attempt settles, so without this a fresh search would
   // briefly inherit the failure of the one before it.
   const [failedSearch, setFailedSearch] = useState<ThreadSearchParams | null>(null);
+  // The page belongs to the search it was chosen on; a new search starts at page 1.
+  const [paging, setPaging] = useState<{ search: ThreadSearchParams | null; page: number }>({ search: null, page: 1 });
 
   const resource = useAsyncResource<HomeData>(async () => {
     try {
@@ -50,17 +53,41 @@ export default function Home() {
   const filtered = Object.values(search).some((value) => value !== undefined);
 
   const loaded = resource.data;
+  const totalPages = loaded ? Math.max(1, Math.ceil(loaded.threads.length / PAGE_SIZE)) : 1;
+  const page = loaded && paging.search === loaded.params ? Math.min(paging.page, totalPages) : 1;
+  const goTo = (next: number) => {
+    if (!loaded) return;
+    setPaging({ search: loaded.params, page: next });
+    window.scrollTo?.({ top: 0 });
+  };
+
   const results = !loaded ? null : loaded.threads.length === 0 ? (
     <p>{filtered ? '조건에 맞는 스레드가 없어요.' : '아직 스레드가 없어요.'}</p>
   ) : (
-    <ul>
-      {loaded.threads.map((thread) => (
-        <li key={thread.id}>
-          <Link href={`/threads/${thread.id}`}>{thread.title}</Link> - {label(STATUS_LABEL, thread.status)}
-          <PortfolioReadinessBadge readiness={loaded.readiness.get(thread.projectKey)} />
-        </li>
-      ))}
-    </ul>
+    <>
+      <p>총 {loaded.threads.length}개</p>
+      <ul>
+        {loaded.threads.slice((page - 1) * PAGE_SIZE, page * PAGE_SIZE).map((thread) => (
+          <li key={thread.id}>
+            <Link href={`/threads/${thread.id}`}>{thread.title}</Link> - {label(STATUS_LABEL, thread.status)}
+            <PortfolioReadinessBadge readiness={loaded.readiness.get(thread.projectKey)} />
+          </li>
+        ))}
+      </ul>
+      {totalPages > 1 && (
+        <nav aria-label="페이지" style={{ display: 'flex', gap: '8px', alignItems: 'center' }}>
+          <button type="button" onClick={() => goTo(page - 1)} disabled={page <= 1}>
+            이전
+          </button>
+          <span>
+            {page} / {totalPages}
+          </span>
+          <button type="button" onClick={() => goTo(page + 1)} disabled={page >= totalPages}>
+            다음
+          </button>
+        </nav>
+      )}
+    </>
   );
 
   return (
